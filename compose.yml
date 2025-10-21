@@ -1,0 +1,82 @@
+
+services:
+  nginx:
+    image: "nginx:latest"
+    restart: always
+    depends_on:
+      - service
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./services/nginx/nginx.config:/etc/nginx/conf.d/default.conf  
+
+  service:
+    build:
+      context: ./services/service
+      dockerfile: Dockerfile
+    restart: always
+    depends_on:
+      - postgres
+    environment:
+      - DATABASE_URI=postgres://student:123@postgres:5432/containers_db_1?sslmode=disable
+      - LOG_LEVEL=debug
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    labels:
+      com.docker.log.target: "true"
+
+  postgres:
+    image: "postgres:latest"
+    restart: always
+    depends_on:
+      - loki
+    environment:
+      POSTGRES_USER: student
+      POSTGRES_PASSWORD: 123
+      POSTGRES_DB: containers_db_1
+    volumes:
+      - postgresVolume:/var/lib/postgresql/data
+
+  loki:
+    image: grafana/loki:3.5.7
+    hostname: loki
+    restart: always
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./services/loki/loki-config.yaml:/etc/loki/loki-config.yaml 
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: always
+    depends_on:
+      - loki
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - ./services/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+      
+
+  promtail:
+    image: grafana/promtail:latest
+    ports:
+      - "9080:9080"
+    volumes:
+      - ./services/promtail/promtail-config.yaml:/etc/promtail/config.yaml
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: -config.file=/etc/promtail/config.yaml 
+    privileged: true
+    restart: always
+
+volumes:
+  postgresVolume:
+  promtailVolume:
+
